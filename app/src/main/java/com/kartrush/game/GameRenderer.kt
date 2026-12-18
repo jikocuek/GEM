@@ -7,7 +7,9 @@ import android.opengl.Matrix
 import android.util.Log
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import javax.microedition.khronos.egl.EGL10
 import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.egl.EGLDisplay
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.*
 import kotlin.random.Random
@@ -15,9 +17,33 @@ import kotlin.random.Random
 class GameSurface(ctx: Context) : GLSurfaceView(ctx) {
     init {
         setEGLContextClientVersion(3)
-        setEGLConfigChooser(8, 8, 8, 8, 24, 0)
+        setEGLConfigChooser(SafeChooser())
         preserveEGLContextOnPause = true
         setRenderer(GameRenderer())
+    }
+}
+
+
+// Pilih konfigurasi layar terbaik yang didukung HP (depth 24 -> 16, MSAA bila ada)
+private class SafeChooser : GLSurfaceView.EGLConfigChooser {
+    override fun chooseConfig(egl: EGL10, display: EGLDisplay): EGLConfig {
+        val tries = listOf(intArrayOf(24, 4), intArrayOf(24, 0), intArrayOf(16, 0))
+        for (t in tries) {
+            val spec = intArrayOf(
+                EGL10.EGL_RENDERABLE_TYPE, 4,
+                EGL10.EGL_RED_SIZE, 8, EGL10.EGL_GREEN_SIZE, 8, EGL10.EGL_BLUE_SIZE, 8,
+                EGL10.EGL_DEPTH_SIZE, t[0],
+                EGL10.EGL_SAMPLE_BUFFERS, if (t[1] > 0) 1 else 0,
+                EGL10.EGL_SAMPLES, t[1],
+                EGL10.EGL_NONE
+            )
+            val n = IntArray(1); val cfg = arrayOfNulls<EGLConfig>(1)
+            if (egl.eglChooseConfig(display, spec, cfg, 1, n) && n[0] > 0 && cfg[0] != null) return cfg[0]!!
+        }
+        val spec = intArrayOf(EGL10.EGL_RENDERABLE_TYPE, 4, EGL10.EGL_DEPTH_SIZE, 16, EGL10.EGL_NONE)
+        val n = IntArray(1); val cfg = arrayOfNulls<EGLConfig>(1)
+        egl.eglChooseConfig(display, spec, cfg, 1, n)
+        return cfg[0]!!
     }
 }
 
